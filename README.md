@@ -87,13 +87,8 @@ Each release, with migration steps for the breaking ones:
 
 ```sh
 dotnet build WestyxNexus.slnx
-dotnet test WestyxNexus.slnx      # both target frameworks, no external services
+dotnet test WestyxNexus.slnx      # no external services
 ```
-
-## Publishing
-
-A pushed `vX.Y.Z` tag on a commit reachable from `origin/main` publishes all six packages to the
-GitLab NuGet registry; the version comes from the tag.
 
 ## License
 

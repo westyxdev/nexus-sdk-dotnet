@@ -73,15 +73,8 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
 
-    <!-- Runs the validators that need nothing but the package itself: every declared
-         target framework present and consistent, and no framework in the package
-         that the package's own surface contradicts.
-         PackageValidationBaselineVersion is deliberately NOT set. The baseline
-         validator has to restore the previous package to compare against, and these
-         six live in the project's GitLab registry rather than nuget.org - a build
-         without credentials for that source fails restore with NU1101 before it
-         compiles anything. Enabling it means giving restore an authenticated source,
-         which is a CI change with a credential in it. -->
+    <!-- Package validation verifies target frameworks and package surface consistency.
+         PackageValidationBaselineVersion stays unset pre-1.0 while breaking changes are allowed. -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
