@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>WestyxNexus.Wif.Aws</PackageId>
+    <Description>aws_iam workload-identity credential source for the Westyx Nexus .NET SDK. Signs an STS GetCallerIdentity request the Nexus backend replays, for AWS compute that has IAM credentials but no OIDC token (ECS/Fargate, Lambda, plain EC2). Separate from WestyxNexus so only consumers using it carry AWSSDK.Core.</Description>
+    <PackageTags>aws;iam;sigv4;workload-identity;westyx;nexus</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <!-- Credential + region chain only (public APIs: DefaultAWSCredentialsIdentityResolver,
+         FallbackRegionFactory). The SigV4 signing is hand-rolled in AwsSigV4Signer
+         because the AWSSDK signer lives in Amazon.Runtime.Internal.Auth. -->
+    <PackageReference Include="AWSSDK.Core" />
+    <!-- IServiceCollection for AddWestyxNexusAwsIam. Abstractions only - the
+         registration is one line and drags no container implementation in. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WestyxNexus.Tests" />
+  </ItemGroup>
+
+</Project>

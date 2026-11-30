@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>WestyxNexus.OpenFeature</PackageId>
+    <Description>OpenFeature provider for Westyx Nexus (.NET).</Description>
+    <PackageTags>feature-flags;openfeature;nexus;westyx</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <PackageReference Include="OpenFeature" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WestyxNexus.OpenFeature.Tests" />
+  </ItemGroup>
+
+</Project>

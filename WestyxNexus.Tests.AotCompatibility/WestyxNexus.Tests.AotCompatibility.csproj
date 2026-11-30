@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The project that makes the packages' IsAotCompatible claim checkable.
+       Declaring IsAotCompatible turns the analysers on, but ILLink and the AOT
+       compiler only see a library's real reachability through an application that
+       roots it - Microsoft's guidance is to do both, and this is the second half.
+       It is published, never run: the compiler's diagnostics are the result. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- One framework. The trim and AOT toolchains behave identically across the
+         two here, and net8.0 would double a slow publish for no extra answer. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+
+    <!-- This project is the harness, not a subject: it must not claim compatibility
+         itself, or its own Main would be analysed as library surface. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+
+    <!-- IL2026/IL3050 from this file are the harness deliberately calling the
+         annotated secret-binding entry point, which is what proves the annotation
+         reaches a consumer. The six packages are what must be clean. -->
+    <NoWarn>$(NoWarn);IL2026;IL3050</NoWarn>
+
+    <PublishAot>true</PublishAot>
+    <!-- Report every warning rather than one per assembly. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Host.CreateApplicationBuilder: only Hosting.Abstractions arrives transitively. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <ProjectReference Include="../WestyxNexus.OpenFeature/WestyxNexus.OpenFeature.csproj" />
+    <ProjectReference Include="../WestyxNexus.Extensions.Configuration/WestyxNexus.Extensions.Configuration.csproj" />
+    <ProjectReference Include="../WestyxNexus.Extensions.DependencyInjection/WestyxNexus.Extensions.DependencyInjection.csproj" />
+    <ProjectReference Include="../WestyxNexus.FeatureManagement/WestyxNexus.FeatureManagement.csproj" />
+    <ProjectReference Include="../WestyxNexus.Wif.Aws/WestyxNexus.Wif.Aws.csproj" />
+
+    <!-- Root every package, so the trimmer analyses all of each one rather than only
+         what this Main happens to touch. Without these the answer would be "the four
+         lines below are clean". -->
+    <TrimmerRootAssembly Include="WestyxNexus" />
+    <TrimmerRootAssembly Include="WestyxNexus.OpenFeature" />
+    <TrimmerRootAssembly Include="WestyxNexus.Extensions.Configuration" />
+    <TrimmerRootAssembly Include="WestyxNexus.Extensions.DependencyInjection" />
+    <TrimmerRootAssembly Include="WestyxNexus.FeatureManagement" />
+    <TrimmerRootAssembly Include="WestyxNexus.Wif.Aws" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- Test code is held to the recommended rule set, not `all`: the shipped
+         packages are what a consumer gets. See .editorconfig for the handful of
+         recommended-set rules that are still wrong for a test suite. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <!-- No XML documentation file: CS1591 on 600+ test members says nothing. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- A test project is never published trimmed or AOT, so it claims neither. The
+         shipped packages do, and the analysers there are what keep that claim true;
+         inheriting the claim here would only report the reflection a test suite is
+         made of. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <!-- The two report writers CI hands to SonarQube: a .trx of the run and a
+         coverage report. Both are Microsoft.Testing.Platform extensions and stay
+         inert until the corresponding command-line switch is passed. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="WireMock.Net" />
+    <!-- Overrides WireMock.Net's transitive Microsoft.AspNetCore.WebUtilities 2.3.0 (GHSA-6527-9fp8-r4x6); not used in code. -->
+    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" />
+    <!-- Test-only. NexusConfig.ApiKey carries [IgnoreDataMember] because Newtonsoft
+         honours it and System.Text.Json's [JsonIgnore] does not reach it; proving
+         that needs the real serializer. No shipped package references Newtonsoft,
+         and none may - that would put a second JSON library in every consumer. -->
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <!-- Host.CreateApplicationBuilder, for the tests that exercise the one-call
+         builder.AddWestyxNexus(config) wiring. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <!-- The binder matrix binds from a real JSON file, because that is what a
+         consumer actually writes. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Produced by the Westyx CLI's own devcreds.Save, not written by hand: the
+         SDK's DTOs are a copy of a cross-repo contract and this fixture is what
+         catches the CLI renaming a key. -->
+    <Content Include="testdata/dev-credentials.golden.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Raw backend v0.4.1 /v1/sync bodies, served unparsed by the contract tests. -->
+    <Content Include="testdata/backend-sync-*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <ProjectReference Include="../WestyxNexus.Extensions.Configuration/WestyxNexus.Extensions.Configuration.csproj" />
+    <ProjectReference Include="../WestyxNexus.Extensions.DependencyInjection/WestyxNexus.Extensions.DependencyInjection.csproj" />
+    <ProjectReference Include="../WestyxNexus.FeatureManagement/WestyxNexus.FeatureManagement.csproj" />
+    <!-- The aws_iam source ships separately but is exercised here: its end-to-end
+         test needs the WireMock backend harness this project already has, and the
+         signer's known-answer vectors need its internals. -->
+    <ProjectReference Include="../WestyxNexus.Wif.Aws/WestyxNexus.Wif.Aws.csproj" />
+  </ItemGroup>
+
+</Project>

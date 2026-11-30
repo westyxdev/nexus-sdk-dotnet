@@ -1,0 +1,134 @@
+# Analyser dispositions for the Westyx Nexus .NET SDK.
+#
+# AnalysisLevel is 10.0-all (Directory.Build.props), so every rule in the .NET 10
+# wave is a build warning and TreatWarningsAsErrors makes it fatal. Every rule
+# turned down below carries the reason it is turned down: a suppression with no
+# reason is indistinguishable from an oversight, and the next reader cannot tell
+# whether the rule was considered or missed.
+
+root = true
+
+[*]
+end_of_line = lf
+insert_final_newline = true
+charset = utf-8
+trim_trailing_whitespace = true
+
+[*.{csproj,props,targets,slnx}]
+indent_style = space
+indent_size = 2
+
+[*.cs]
+indent_style = space
+indent_size = 4
+
+# ── Deliberate design, not defects ───────────────────────────────────────────
+
+# CA1032 "Implement standard exception constructors". Every Nexus exception states
+# its own condition and supplies the message itself - NexusPublicKeyException has
+# no caller-supplied message worth having. The ones that genuinely wrap a cause
+# (NexusInitException, NexusWifTokenExchangeFailedException, NexusSessionExpired-
+# Exception) already take an inner exception.
+dotnet_diagnostic.CA1032.severity = none
+
+# CA1054/CA1056 "URI parameters/properties should not be strings". BaseUrl is a
+# string because it is bound from configuration, where a Uri-typed property makes
+# the reflection binder and the source-generated binder disagree. The SDK parses
+# and validates it at construction and reports the failure with the option named.
+dotnet_diagnostic.CA1054.severity = none
+dotnet_diagnostic.CA1056.severity = none
+
+# CA1819 "Properties should not return arrays". SseReconnectCooldown is an int[]
+# for the same reason: it is what a configuration binder can fill in.
+dotnet_diagnostic.CA1819.severity = none
+
+# CA1308 "Normalize strings to uppercase". AWS SigV4 requires lowercase hex in the
+# canonical request and the signature, and the temp-file names are hex digests
+# compared byte for byte. Uppercasing either would break the wire format.
+dotnet_diagnostic.CA1308.severity = none
+
+# CA1064 "Exceptions should be public". SyncQuarantinedException,
+# StreamRateLimitedException and StreamQuarantinedException are control-flow
+# signals between two methods of NexusClient; making them public would put an
+# internal handoff into the SDK's API surface.
+dotnet_diagnostic.CA1064.severity = none
+
+# CA1034 "Nested types should not be visible". WifCredential's subtypes are nested
+# on purpose - it is a closed hierarchy, and nesting is what expresses that in C#.
+dotnet_diagnostic.CA1034.severity = none
+
+# CA2000 "Dispose objects before losing scope". The HttpClients, message handlers
+# and StreamReaders flagged are handed to an owner that disposes them; the analyser
+# cannot see ownership transfer. Each site says who owns what.
+dotnet_diagnostic.CA2000.severity = none
+
+# IDE0330 "Use System.Threading.Lock". That type is net9.0 and later, and net8.0 is
+# this SDK's floor - a conditional lock type would compile two different SDKs from
+# one source. Revisit when net8.0 is dropped.
+dotnet_diagnostic.IDE0330.severity = none
+
+# CA1031 "Do not catch general exception types" is left at suggestion rather than
+# none. Every catch-all the SDK has today carries its own [SuppressMessage] naming
+# why that site is an isolation boundary, so the rule reports nothing - which means
+# a NEW catch-all is the only thing it can report, in review and on the quality
+# gate. Silencing the rule here instead would hide exactly that one.
+dotnet_diagnostic.CA1031.severity = suggestion
+
+# ── Test projects ────────────────────────────────────────────────────────────
+# The shipped code is what a consumer gets, so it is analysed at `all`. Test code is
+# held to the recommended set (see each test .csproj); the rules below survive that
+# and are still wrong for a test suite. One section per project rather than a
+# brace-alternation glob, which Roslyn's matcher does not apply reliably.
+
+[WestyxNexus.Tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA2213.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1829.severity = none
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1711.severity = none
+
+[WestyxNexus.OpenFeature.Tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA2213.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1829.severity = none
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1711.severity = none
+
+[WestyxNexus.Tests.SourceGenBinder/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA2213.severity = none
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1829.severity = none
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1711.severity = none
+
+# Why each is off, once, rather than three times over:
+#   CA1707 - test names are sentences (Sync_Regular429_ThrowsRateLimited), which is
+#            the convention the whole suite uses and reads better than PascalCase.
+#   CA2007 - ConfigureAwait has no meaning in a test; adding it to 464 awaits would
+#            bury the assertions.
+#   CA2213 - fixture-owned disposables are released by the class's Dispose or by
+#            xUnit; the analyser reports the field, not the lifetime.
+#   CA1515 - a test type is public because xUnit discovers it by reflection.
+#   CA1861 - an inline array at a call site is clearer in a test than a named static.
+#   CA1829, CA1826 - Count()/First() on a small captured list: the micro-optimisation
+#            costs readability where the collection is three items long.
+#   CA1305 - the culture-sensitive formatting is in a log-capturing test double.
+#   CA1822 - a private test helper reads better as an instance member beside the
+#            fixture state it belongs to.
+#   CA1711 - a name like WifEnvironmentCollection ends in "Collection" because that
+#            is what xUnit calls it.

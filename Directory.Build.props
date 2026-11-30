@@ -1,0 +1,95 @@
+<Project>
+
+  <!-- Shared settings for every project in the repository. Keeping the target
+       frameworks and the NuGet metadata block here is what stops the six
+       packages from drifting apart as they are edited independently. -->
+  <PropertyGroup>
+    <!-- net10.0 is the current LTS (supported to 2028-11-14); net8.0 reached EOL on 2026-11-10. -->
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Pinned rather than `latest`: `latest` resolves to whatever the building
+         SDK supports, so the same source could compile under two language
+         versions on two machines. 14 is what the .NET 10 SDK provides, which is
+         the SDK the pipeline uses. -->
+    <LangVersion>14</LangVersion>
+    <!-- A warning is a failed build: the analyser set below is what holds the
+         shipped packages to their trim, AOT and API rules. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Reproducible output: the compiler writes no machine-specific paths, so two
+         builds of the same commit produce the same bytes. CI additionally sets
+         ContinuousIntegrationBuild, which is what makes the path mapping complete. -->
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <!-- Analysers. The version is pinned so an SDK upgrade cannot introduce a new
+       rule that fails a release build; `all` is what makes the whole rule set
+       apply rather than the default subset. Dispositions live in .editorconfig,
+       each with its reason. -->
+  <PropertyGroup>
+    <AnalysisLevel>10.0-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+  <!-- Test projects. xunit.v3 hosts Microsoft.Testing.Platform itself, so a test
+       project is an executable rather than a library a runner loads - which is
+       also what lets it be launched directly. Set here rather than per project so
+       the four cannot drift: mixing a VSTest project and an MTP project in one
+       solution is unsupported, and `dotnet test` would run one of them and say
+       nothing about the other. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.Contains('.Tests')) AND '$(MSBuildProjectName)' != 'WestyxNexus.Tests.AotCompatibility'">
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <!-- Shipped packages only. -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'false'">
+    <!-- Version is set by CI via /p:Version="${CI_COMMIT_TAG}". Local fallback only. -->
+    <Version>0.0.0-local</Version>
+    <Authors>Westyx</Authors>
+    <RepositoryUrl>https://github.com/westyxdev/nexus-sdk-dotnet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+
+    <!-- The source is densely documented; without this none of it reaches a
+         consumer's IntelliSense, because no .xml is produced or packed. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- Trimming and Native AOT are first-class scenarios on net10.0, so the
+         packages declare compatibility - and the declaration is
+         load-bearing rather than decorative: it turns the trim and AOT analysers on,
+         and ILLink only reports warnings for assemblies that carry it, which is why
+         the SDK measured clean before it was set and had eleven warnings after.
+         IsAotCompatible implies IsTrimmable. -->
+    <IsAotCompatible>true</IsAotCompatible>
+
+    <!-- Symbols travel as a .snupkg beside the package, and Source Link puts the
+         commit in the assembly - together they let a consumer step into this SDK
+         from their own debugger. Source Link needs no PackageReference: the .NET
+         SDK has included it for GitHub since 8.0. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+
+    <!-- Runs the validators that need nothing but the package itself: every declared
+         target framework present and consistent, and no framework in the package
+         that the package's own surface contradicts.
+         PackageValidationBaselineVersion is deliberately NOT set. The baseline
+         validator has to restore the previous package to compare against, and these
+         six live in the project's GitLab registry rather than nuget.org - a build
+         without credentials for that source fails restore with NU1101 before it
+         compiles anything. Enabling it means giving restore an authenticated source,
+         which is a CI change with a credential in it. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <!-- Every shipped package carries the repository README. Declaring it here
+       rather than per-project is what stops a new package from packing without
+       one (WestyxNexus.OpenFeature shipped without a readme before this). -->
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

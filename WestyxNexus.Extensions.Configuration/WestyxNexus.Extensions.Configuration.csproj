@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>WestyxNexus.Extensions.Configuration</PackageId>
+    <Description>IConfiguration provider for Westyx Nexus - exposes Nexus configs through IConfiguration so they bind with IOptions&lt;T&gt; and IOptionsMonitor&lt;T&gt;. Secrets are NOT included by default; see WestyxNexus.Extensions.DependencyInjection for the secret binding path.</Description>
+    <PackageTags>config;configuration;westyx;nexus;ioptions</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <!-- IHostApplicationBuilder, for the one-call builder.AddWestyxNexus(config)
+         that puts the configuration source and the container behind one client.
+         Deliberately NOT a reference to WestyxNexus.Extensions.DependencyInjection:
+         that package's AddWestyxNexus builds a different, IHttpClientFactory-backed
+         client, and depending on it would make the two easy to confuse. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WestyxNexus.Tests" />
+  </ItemGroup>
+
+</Project>

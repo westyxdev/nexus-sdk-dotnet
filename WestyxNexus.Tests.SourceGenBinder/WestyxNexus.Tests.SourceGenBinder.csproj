@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- Test code is held to the recommended rule set, not `all`: the shipped
+         packages are what a consumer gets. See .editorconfig for the handful of
+         recommended-set rules that are still wrong for a test suite. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <!-- No XML documentation file: CS1591 on 600+ test members says nothing. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- A test project is never published trimmed or AOT, so it claims neither. The
+         shipped packages do, and the analysers there are what keep that claim true;
+         inheriting the claim here would only report the reflection a test suite is
+         made of. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <!-- The whole reason this project exists: it compiles the same binder
+         assertions against the SOURCE-GENERATED binder, which emits Enum.Parse
+         directly and never consults TypeDescriptor. It defaults on under
+         PublishAot/PublishTrimmed, so a consumer's configuration must not mean
+         two different things depending on how they publish. -->
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <!-- SYSLIB1100/1101 name the service-typed properties that are set in code and
+         never from configuration (LoggerFactory, Observer, CredentialSource). They
+         are not what this project measures, and the generator binds everything
+         else - which is what the assertions here check.
+         CS9270 is deliberately NOT suppressed: it means the generated interceptors
+         were dropped, which would leave these tests silently running on the
+         reflection binder. TreatWarningsAsErrors then fails the build, and that is
+         the guard which keeps this project honest. -->
+    <NoWarn>$(NoWarn);SYSLIB1100;SYSLIB1101</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <!-- The two report writers CI hands to SonarQube: a .trx of the run and a
+         coverage report. Both are Microsoft.Testing.Platform extensions and stay
+         inert until the corresponding command-line switch is passed. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <!-- 10.0.0 rather than the 8.0.0 the shipped packages pin: the 8.0.0 generator
+         emits the legacy InterceptsLocationAttribute(string, int, int), which
+         Roslyn in the .NET 10 SDK drops with CS9270 - the generated binder would
+         then never run and this project would test nothing. This applies to the
+         test project only; the shipped packages keep their 8.0.0 floor. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration" VersionOverride="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" VersionOverride="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" VersionOverride="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <ProjectReference Include="../WestyxNexus.Extensions.DependencyInjection/WestyxNexus.Extensions.DependencyInjection.csproj" />
+  </ItemGroup>
+
+</Project>

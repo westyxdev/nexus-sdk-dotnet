@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>WestyxNexus</PackageId>
+    <Description>Official .NET SDK for the Westyx Nexus secrets, configs, and feature flags platform. Core client with no framework integration - see WestyxNexus.Extensions.DependencyInjection for the hosting integration.</Description>
+    <PackageTags>secrets;feature-flags;config;westyx;nexus</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Abstractions only. Microsoft's guidance for library authors is that a
+         library depends on Microsoft.Extensions.Logging.Abstractions and accepts
+         an ILoggerFactory; referencing the full Logging package would drag a
+         logging implementation into every consumer. Pinned to the lowest version
+         that serves both TFMs so consumers are not force-upgraded. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WestyxNexus.Tests" />
+    <!-- The sibling packages are separate assemblies but one logical SDK; they
+         need the internal surface (NexusConfigurationProvider construction, the
+         sync callback) that is deliberately not public API. -->
+    <InternalsVisibleTo Include="WestyxNexus.Extensions.Configuration" />
+    <InternalsVisibleTo Include="WestyxNexus.Extensions.DependencyInjection" />
+    <InternalsVisibleTo Include="WestyxNexus.FeatureManagement" />
+  </ItemGroup>
+
+</Project>

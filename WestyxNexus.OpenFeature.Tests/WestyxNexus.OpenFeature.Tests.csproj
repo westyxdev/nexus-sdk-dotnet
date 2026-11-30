@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- Test code is held to the recommended rule set, not `all`: the shipped
+         packages are what a consumer gets. See .editorconfig for the handful of
+         recommended-set rules that are still wrong for a test suite. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <!-- No XML documentation file: CS1591 on 600+ test members says nothing. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- A test project is never published trimmed or AOT, so it claims neither. The
+         shipped packages do, and the analysers there are what keep that claim true;
+         inheriting the claim here would only report the reflection a test suite is
+         made of. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <!-- The two report writers CI hands to SonarQube: a .trx of the run and a
+         coverage report. Both are Microsoft.Testing.Platform extensions and stay
+         inert until the corresponding command-line switch is passed. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="WireMock.Net" />
+    <!-- Overrides WireMock.Net's transitive Microsoft.AspNetCore.WebUtilities 2.3.0 (GHSA-6527-9fp8-r4x6); not used in code. -->
+    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus.OpenFeature/WestyxNexus.OpenFeature.csproj" />
+  </ItemGroup>
+
+</Project>

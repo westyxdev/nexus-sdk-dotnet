@@ -1,0 +1,10 @@
+*.user
+bin/
+obj/
+local-packages/
+*.nupkg
+nupkg/
+TestResults/
+# SonarQube: the scanner's cache/JRE and the coverage reports it imports.
+.sonar/
+coverage/

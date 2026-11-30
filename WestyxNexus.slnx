@@ -1,0 +1,12 @@
+<Solution>
+  <Project Path="WestyxNexus/WestyxNexus.csproj" />
+  <Project Path="WestyxNexus.Extensions.Configuration/WestyxNexus.Extensions.Configuration.csproj" />
+  <Project Path="WestyxNexus.Extensions.DependencyInjection/WestyxNexus.Extensions.DependencyInjection.csproj" />
+  <Project Path="WestyxNexus.FeatureManagement/WestyxNexus.FeatureManagement.csproj" />
+  <Project Path="WestyxNexus.OpenFeature/WestyxNexus.OpenFeature.csproj" />
+  <Project Path="WestyxNexus.Wif.Aws/WestyxNexus.Wif.Aws.csproj" />
+  <Project Path="WestyxNexus.Tests/WestyxNexus.Tests.csproj" />
+  <Project Path="WestyxNexus.OpenFeature.Tests/WestyxNexus.OpenFeature.Tests.csproj" />
+  <Project Path="WestyxNexus.Tests.SourceGenBinder/WestyxNexus.Tests.SourceGenBinder.csproj" />
+  <Project Path="WestyxNexus.Tests.AotCompatibility/WestyxNexus.Tests.AotCompatibility.csproj" />
+</Solution>

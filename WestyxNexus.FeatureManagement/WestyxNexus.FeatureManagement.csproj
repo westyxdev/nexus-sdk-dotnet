@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>WestyxNexus.FeatureManagement</PackageId>
+    <Description>Microsoft.FeatureManagement provider for Westyx Nexus - serves Nexus feature flags to IFeatureManager from the SDK's in-memory cache, with no network call per evaluation.</Description>
+    <PackageTags>feature-flags;feature-management;westyx;nexus</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <!-- 4.6.0 is the current release (2026-07-01). IFeatureDefinitionProvider
+         has been stable across the 4.x line. -->
+    <PackageReference Include="Microsoft.FeatureManagement" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WestyxNexus.Tests" />
+  </ItemGroup>
+
+</Project>

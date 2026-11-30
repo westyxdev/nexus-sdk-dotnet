@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>WestyxNexus.Extensions.DependencyInjection</PackageId>
+    <Description>Hosting integration for Westyx Nexus: AddWestyxNexus() wires the client through IHttpClientFactory and ILoggerFactory, and AddWestyxNexusSecrets&lt;T&gt;() binds secrets to IOptions&lt;T&gt; without placing them in IConfiguration.</Description>
+    <PackageTags>secrets;config;feature-flags;westyx;nexus;dependency-injection;ioptions</PackageTags>
+    <!-- SYSLIB1104: the configuration binding generator declines the secret binder's
+         Bind call because the target is a generic type parameter, which it cannot
+         generate for. That is not a defect to fix here - it is the reason
+         AddWestyxNexusSecrets<T> carries [RequiresUnreferencedCode] and
+         [RequiresDynamicCode], so a trimming or AOT consumer is warned at their own
+         call. The diagnostic only appears when something compiles this project from
+         source with the generator enabled (a publish of the AOT compatibility
+         project); a consumer referencing the package compiles none of it. -->
+    <NoWarn>$(NoWarn);SYSLIB1104</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WestyxNexus/WestyxNexus.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <!-- Used ONLY for a throwaway in-memory configuration root inside the secret
+         binder, so the well-tested binder can be reused instead of hand-rolling
+         reflection. That root is local to one bind call and never registered -
+         secrets still never reach the application's configuration tree. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <!-- IConfiguration appears in this package's PUBLIC surface
+         (AddWestyxNexus(IConfiguration)), so it is declared rather than taken
+         transitively from Microsoft.Extensions.Configuration. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WestyxNexus.Tests" />
+    <InternalsVisibleTo Include="WestyxNexus.Tests.SourceGenBinder" />
+  </ItemGroup>
+
+</Project>
