@@ -5,8 +5,7 @@ config service. It keeps a service's values in memory, so every read answers wit
 and a live connection delivers a change made in the console within milliseconds.
 
 **Documentation: [docs.westyx.dev/sdks/dotnet](https://docs.westyx.dev/sdks/dotnet)** - start with
-[Getting started with ASP.NET Core](https://docs.westyx.dev/sdks/dotnet/getting-started). The
-[wiki](https://github.com/westyxdev/nexus-sdk-dotnet/wiki) carries the same pages.
+[Getting started with ASP.NET Core](https://docs.westyx.dev/sdks/dotnet/getting-started).
 
 ## Packages
 

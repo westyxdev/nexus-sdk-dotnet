@@ -18,4 +18,3 @@ Tag-driven. Push a semver tag `vX.Y.Z` on a commit reachable from `origin/main`;
 ## Docs to update on release
 - `CHANGELOG.md`, and the "Latest release" line of this repo's README
 - The `public-documentation` repository's `sdks/dotnet` directory, sibling to this repo - `version-history.mdx`, the latest release on `index.mdx`, the pinned version in `installation.mdx`, and any page whose behaviour changed
-- The wiki (`dotnet.wiki`) is generated from those pages, never edited by hand: `python3 scripts/wiki_from_docs.py dotnet <wiki checkout>` in `public-documentation`
