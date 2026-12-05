@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.23.0] - 2026-12-05
+
+### Added
+- **AKS Workload Identity Entra ID `client_assertion` exchange (`provider=azure`, and `provider=auto` when Azure federated identity is selected):** when `AZURE_FEDERATED_TOKEN_FILE` points to an existing file and `WifConfig.Audience` starts with `api://`, the SDK validates `WifConfig.Audience`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_AUTHORITY_HOST` (HTTPS-only), reads the projected JWT fresh on every refresh, and exchanges it at `${AZURE_AUTHORITY_HOST}/${AZURE_TENANT_ID}/oauth2/v2.0/token` (`grant_type=client_credentials`, `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`, `scope=<audience>/.default`) for an Entra ID v2.0 access token. Refuses HTTP redirects, disables cookies, enforces a 10 s timeout and 64 KiB response cap, and redacts response bodies and assertions from error messages. When `WifConfig.Audience` does not start with `api://`, the existing direct `$AZURE_FEDERATED_TOKEN_FILE` path is preserved.
+
 ## [0.22.3] - 2026-11-30
 
 ### Changed

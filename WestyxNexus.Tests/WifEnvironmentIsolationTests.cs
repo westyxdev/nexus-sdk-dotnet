@@ -15,7 +15,7 @@ public sealed class WifEnvironmentIsolationTests
     [Fact]
     public void EnvMutatingWifClasses_ShareTheNonParallelCollection()
     {
-        foreach (var type in new[] { typeof(NexusWifDeveloperTests), typeof(NexusWifTests), typeof(ServiceEndpointTests) })
+        foreach (var type in new[] { typeof(NexusWifAzureEntraTests), typeof(NexusWifDeveloperTests), typeof(NexusWifTests), typeof(ServiceEndpointTests) })
         {
             var collection = type.GetCustomAttribute<CollectionAttribute>();
             Assert.NotNull(collection);

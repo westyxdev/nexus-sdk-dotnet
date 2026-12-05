@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -24,10 +25,16 @@ internal sealed record WifResolution(
 /// </summary>
 internal static class WifTokenSources
 {
-    internal const string K8sTokenPath           = "/var/run/secrets/kubernetes.io/serviceaccount/token";
-    internal const string AwsTokenEnv            = "AWS_WEB_IDENTITY_TOKEN_FILE";
-    internal const string AzureFederatedTokenEnv = "AZURE_FEDERATED_TOKEN_FILE";
-    internal const string DefaultAudience        = "westyx-nexus";
+    internal const string K8sTokenPath             = "/var/run/secrets/kubernetes.io/serviceaccount/token";
+    internal const string AwsTokenEnv              = "AWS_WEB_IDENTITY_TOKEN_FILE";
+    internal const string AzureFederatedTokenEnv   = "AZURE_FEDERATED_TOKEN_FILE";
+    internal const string AzureClientIdEnv         = "AZURE_CLIENT_ID";
+    internal const string AzureTenantIdEnv         = "AZURE_TENANT_ID";
+    internal const string AzureAuthorityHostEnv    = "AZURE_AUTHORITY_HOST";
+    internal const string EntraClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+    internal const string DefaultAudience          = "westyx-nexus";
+
+    private static readonly TimeSpan EntraTokenTimeout = TimeSpan.FromSeconds(10);
 
     // Plain HTTP on a fixed link-local address is what both platforms define; there
     // is no TLS endpoint and no configuration. MetadataClient is what makes that
@@ -75,6 +82,28 @@ internal static class WifTokenSources
     {
         Timeout = TimeSpan.FromSeconds(2),
     };
+
+    /// <summary>
+    /// Process-lifetime client for Entra ID <c>client_assertion</c> exchanges. Refuses
+    /// redirects so the projected JWT is never forwarded to another host, keeps no
+    /// cookies, and bounds every request to <see cref="EntraTokenTimeout"/>.
+    /// </summary>
+    internal static readonly HttpClient EntraTokenClient = CreateEntraTokenClient();
+
+    internal static HttpClient CreateEntraTokenClient(TimeSpan? timeout = null)
+    {
+        var effectiveTimeout = timeout ?? EntraTokenTimeout;
+        return new HttpClient(new SocketsHttpHandler
+        {
+            AllowAutoRedirect        = false,
+            UseCookies               = false,
+            ConnectTimeout           = effectiveTimeout,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        })
+        {
+            Timeout = effectiveTimeout,
+        };
+    }
 
     /// <summary>
     /// Returns <see cref="WifResolution.None"/> when WIF is not enabled, and throws
@@ -197,7 +226,28 @@ internal static class WifTokenSources
         string KubernetesTokenPath,
         MetadataProbe Probe,
         TimeProvider Time,
-        ILogger? Log);
+        ILogger? Log)
+    {
+        public HttpClient? EntraClient { get; init; }
+        public bool AllowLoopbackEntraHttp { get; init; }
+    }
+
+    internal static Task<WifResolution> ResolveAutoForTestsAsync(
+        WifConfig cfg,
+        Uri baseUri,
+        string kubernetesTokenPath,
+        HttpClient? entraClient = null,
+        bool allowLoopbackEntraHttp = false)
+    {
+        var audience = string.IsNullOrEmpty(cfg.Audience) ? DefaultAudience : cfg.Audience;
+        return DetectAsync(new Detection(
+            cfg, baseUri, audience, string.Empty, kubernetesTokenPath,
+            (_, _, _) => Task.FromResult(false), TimeProvider.System, null)
+        {
+            EntraClient = entraClient,
+            AllowLoopbackEntraHttp = allowLoopbackEntraHttp,
+        });
+    }
 
     /// <summary>
     /// Picks the first provider whose credential material is actually present, in the
@@ -220,13 +270,13 @@ internal static class WifTokenSources
         // to a second.
         var azurePath = Environment.GetEnvironmentVariable(AzureFederatedTokenEnv);
         if (!string.IsNullOrEmpty(azurePath) && File.Exists(azurePath))
-            return new WifResolution("azure", OidcPayload(AzureFederated()), null);
+            return new WifResolution("azure", OidcPayload(AzureSource(cfg, d.EntraClient, d.AllowLoopbackEntraHttp)), null);
 
         if (await probe(GcpProbeUrl, "Metadata-Flavor", "Google").ConfigureAwait(false))
             return new WifResolution("gcp", OidcPayload(Gcp(audience)), null);
 
         if (await probe(AzureProbeUrl, "Metadata", "true").ConfigureAwait(false))
-            return new WifResolution("azure", OidcPayload(AzureSource(cfg)), null);
+            return new WifResolution("azure", OidcPayload(AzureSource(cfg, d.EntraClient, d.AllowLoopbackEntraHttp)), null);
 
         // Always last: on a cloud host the cloud identity must win, and a stale laptop
         // credential must never shadow it.
@@ -244,15 +294,45 @@ internal static class WifTokenSources
     }
 
     /// <summary>
-    /// The projected token file when present, otherwise IMDS. The IMDS path refuses
-    /// the default audience: Azure AD rejects a bare "westyx-nexus" resource, and
-    /// failing here beats a 400 from IMDS that explains nothing.
+    /// Picks the Azure credential path:
+    /// <list type="bullet">
+    /// <item>AKS Workload Identity (<c>$AZURE_FEDERATED_TOKEN_FILE</c>) with an Entra ID
+    /// <c>api://&lt;client-id&gt;</c> audience: exchange the projected federated JWT at
+    /// Entra ID's v2.0 token endpoint for a genuine Entra ID v2.0 access token.</item>
+    /// <item>AKS Workload Identity without an <c>api://</c> audience: send the projected
+    /// federated JWT directly (backward-compatible path for a Nexus kubernetes trust policy).</item>
+    /// <item>Otherwise: fetch a managed-identity token from Azure IMDS (requires an
+    /// explicit <c>api://&lt;client-id&gt;</c> audience).</item>
+    /// </list>
     /// </summary>
-    internal static Func<CancellationToken, Task<string>> AzureSource(WifConfig cfg)
+    internal static Func<CancellationToken, Task<string>> AzureSource(
+        WifConfig cfg,
+        HttpClient? entraClient = null,
+        bool allowLoopbackHttp = false)
     {
         var path = Environment.GetEnvironmentVariable(AzureFederatedTokenEnv);
         if (!string.IsNullOrEmpty(path) && File.Exists(path))
+        {
+            var configuredAudience = cfg.Audience;
+            if (configuredAudience is not null
+                && configuredAudience.Trim().StartsWith(AppIdUriPrefix, StringComparison.Ordinal))
+            {
+                if (!IsValidAzureApiAudience(configuredAudience))
+                    throw new NexusWifNotConfiguredException(
+                        "The AKS Entra ID path requires WifConfig.Audience set to your app registration's " +
+                        "Application ID URI (api://<client-id>) with no whitespace, query string, or fragment.");
+
+                var clientId = ValidateAzureClientId(Environment.GetEnvironmentVariable(AzureClientIdEnv));
+                var tenantId = ValidateAzureTenantId(Environment.GetEnvironmentVariable(AzureTenantIdEnv));
+                var authorityHost = ValidateAzureAuthorityHost(
+                    Environment.GetEnvironmentVariable(AzureAuthorityHostEnv), allowLoopbackHttp);
+
+                return AzureEntraTokenSource(
+                    entraClient ?? EntraTokenClient, authorityHost, tenantId, clientId, configuredAudience);
+            }
+
             return AzureFederated();
+        }
 
         var audience = cfg.Audience;
         if (string.IsNullOrEmpty(audience) || audience == DefaultAudience)
@@ -262,7 +342,7 @@ internal static class WifTokenSources
                 $"\"{DefaultAudience}\" is not a valid Azure resource.");
 
         // Not trimmed: a stray space is a misconfiguration to report, not to repair.
-        if (!IsAppIdUri(audience))
+        if (!IsValidAzureApiAudience(audience))
             throw new NexusWifNotConfiguredException(
                 "WifConfig.Audience for the Azure IMDS path must be an Application ID URI of the form " +
                 "api://<client-id> with no whitespace; a broad resource such as https://management.azure.com is refused.");
@@ -272,10 +352,188 @@ internal static class WifTokenSources
 
     private const string AppIdUriPrefix = "api://";
 
-    private static bool IsAppIdUri(string audience)
-        => audience.Length > AppIdUriPrefix.Length
-           && audience.StartsWith(AppIdUriPrefix, StringComparison.Ordinal)
-           && !audience.Any(char.IsWhiteSpace);
+    internal static bool IsValidAzureApiAudience(string? audience)
+    {
+        if (string.IsNullOrEmpty(audience) || !audience.StartsWith(AppIdUriPrefix, StringComparison.Ordinal))
+            return false;
+
+        foreach (var ch in audience)
+        {
+            if (char.IsWhiteSpace(ch) || ch < 0x21 || ch > 0x7e || ch is '?' or '#')
+                return false;
+        }
+
+        var id = audience[AppIdUriPrefix.Length..].TrimEnd('/');
+        return id.Length > 0;
+    }
+
+    internal static string ValidateAzureClientId(string? raw)
+    {
+        var clientId = raw?.Trim();
+        if (string.IsNullOrEmpty(clientId))
+            throw new NexusWifNotConfiguredException($"{AzureClientIdEnv} is not set.");
+
+        if (clientId.Length > 255)
+            throw new NexusWifNotConfiguredException($"Invalid {AzureClientIdEnv}.");
+
+        foreach (var ch in clientId)
+        {
+            if (ch < 0x21 || ch > 0x7e)
+                throw new NexusWifNotConfiguredException($"Invalid {AzureClientIdEnv}.");
+        }
+
+        return clientId;
+    }
+
+    internal static string ValidateAzureTenantId(string? raw)
+    {
+        var tenantId = raw?.Trim();
+        if (string.IsNullOrEmpty(tenantId))
+            throw new NexusWifNotConfiguredException($"{AzureTenantIdEnv} is not set.");
+
+        if (tenantId.Length > 255
+            || tenantId[0] == '.'
+            || tenantId[^1] == '.'
+            || tenantId.Contains("..", StringComparison.Ordinal))
+        {
+            throw new NexusWifNotConfiguredException($"Invalid {AzureTenantIdEnv}.");
+        }
+
+        foreach (var ch in tenantId)
+        {
+            var isValid = ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '.';
+            if (!isValid)
+                throw new NexusWifNotConfiguredException($"Invalid {AzureTenantIdEnv}.");
+        }
+
+        return tenantId;
+    }
+
+    internal static string ValidateAzureAuthorityHost(string? raw, bool allowLoopbackHttp)
+    {
+        var trimmed = raw?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            throw new NexusWifNotConfiguredException($"{AzureAuthorityHostEnv} is not set.");
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+            throw new NexusWifNotConfiguredException($"Invalid {AzureAuthorityHostEnv}: it does not parse as a URL.");
+
+        if (!string.IsNullOrEmpty(uri.UserInfo) || trimmed.Contains('@', StringComparison.Ordinal))
+            throw new NexusWifNotConfiguredException($"Invalid {AzureAuthorityHostEnv}: credentials in the URL are not allowed.");
+
+        if (!string.IsNullOrEmpty(uri.Query) || trimmed.Contains('?', StringComparison.Ordinal))
+            throw new NexusWifNotConfiguredException($"Invalid {AzureAuthorityHostEnv}: a query string is not allowed.");
+
+        if (!string.IsNullOrEmpty(uri.Fragment) || trimmed.Contains('#', StringComparison.Ordinal))
+            throw new NexusWifNotConfiguredException($"Invalid {AzureAuthorityHostEnv}: a fragment is not allowed.");
+
+        if (string.IsNullOrEmpty(uri.Host))
+            throw new NexusWifNotConfiguredException($"Invalid {AzureAuthorityHostEnv}: missing host.");
+
+        if (uri.AbsolutePath is not "" and not "/")
+            throw new NexusWifNotConfiguredException($"Invalid {AzureAuthorityHostEnv}: a path is not allowed.");
+
+        var scheme = uri.Scheme.ToLowerInvariant();
+        var allowed = scheme == Uri.UriSchemeHttps
+            || (scheme == Uri.UriSchemeHttp && allowLoopbackHttp && uri.IsLoopback);
+        if (!allowed)
+            throw new NexusWifNotConfiguredException($"{AzureAuthorityHostEnv} must use https.");
+
+        return uri.GetLeftPart(UriPartial.Authority);
+    }
+
+    internal static string ValidateOidcToken(string? raw)
+    {
+        var token = raw?.Trim();
+        if (string.IsNullOrEmpty(token))
+            throw new NexusWifNotConfiguredException("The OIDC token is empty.");
+
+        foreach (var ch in token)
+        {
+            if (ch < 0x21 || ch > 0x7e)
+                throw new NexusWifNotConfiguredException(
+                    "The OIDC token contains whitespace, a control character or non-ASCII.");
+        }
+
+        return token;
+    }
+
+    /// <summary>
+    /// Exchanges the AKS Workload Identity projected JWT from
+    /// <c>$AZURE_FEDERATED_TOKEN_FILE</c> at Entra ID's v2.0 token endpoint for a
+    /// genuine Entra ID v2.0 access token scoped to <c>&lt;audience&gt;/.default</c>.
+    /// </summary>
+    internal static Func<CancellationToken, Task<string>> AzureEntraTokenSource(
+        HttpClient httpClient,
+        string authorityHost,
+        string tenantId,
+        string clientId,
+        string audience)
+    {
+        var endpoint = new Uri($"{authorityHost}/{tenantId}/oauth2/v2.0/token", UriKind.Absolute);
+        var scope = $"{audience.TrimEnd('/')}/.default";
+        var readFederated = AzureFederated();
+
+        return async (ct) =>
+        {
+            var rawAssertion = await readFederated(ct).ConfigureAwait(false);
+            var assertion = ValidateOidcToken(rawAssertion);
+
+            using var content = new FormUrlEncodedContent(
+            [
+                new KeyValuePair<string, string>("grant_type", "client_credentials"),
+                new KeyValuePair<string, string>("client_id", clientId),
+                new KeyValuePair<string, string>("client_assertion_type", EntraClientAssertionType),
+                new KeyValuePair<string, string>("client_assertion", assertion),
+                new KeyValuePair<string, string>("scope", scope),
+            ]);
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            try
+            {
+                using var resp = await httpClient
+                    .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+                if (resp.StatusCode != HttpStatusCode.OK)
+                {
+                    throw new NexusWifTokenExchangeFailedException(
+                        $"Azure Entra ID token endpoint returned {(int)resp.StatusCode}.");
+                }
+
+                var raw = await BoundedContentReader
+                    .ReadBoundedAsync(resp.Content, BoundedContentReader.MaxMetadataBytes, ct)
+                    .ConfigureAwait(false);
+
+                var body = JsonSerializer.Deserialize(raw, NexusJsonContext.Default.AzureImdsResponse);
+                if (body is null || string.IsNullOrEmpty(body.AccessToken))
+                    throw new NexusWifTokenExchangeFailedException("Azure Entra ID returned an empty access_token.");
+
+                return body.AccessToken.Trim();
+            }
+            catch (NexusException)
+            {
+                throw;
+            }
+            catch (HttpRequestException)
+            {
+                throw new NexusWifTokenExchangeFailedException("Azure Entra ID token exchange request failed.");
+            }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new NexusWifTokenExchangeFailedException(
+                    $"Azure Entra ID token exchange timed out after {httpClient.Timeout.TotalSeconds:0} s.");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                throw new NexusWifTokenExchangeFailedException("Azure Entra ID token response was invalid.");
+            }
+        };
+    }
 
     /// <summary>Read on every call: kubelet rotates the file.</summary>
     internal static Func<CancellationToken, Task<string>> Kubernetes(string? path = null) => async (ct) =>

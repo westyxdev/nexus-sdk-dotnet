@@ -66,11 +66,12 @@ public sealed class WifConfig
 
     /// <summary>
     /// Audience requested from the workload-identity provider. Used by the GCP
-    /// metadata endpoint (defaults to <c>"westyx-nexus"</c> there). For the Azure
-    /// IMDS path this MUST be your app registration's Application ID URI
-    /// (<c>api://&lt;client-id&gt;</c>) - Azure AD rejects the generic default, so
-    /// the SDK refuses to send it. Kubernetes and AWS projected tokens carry the
-    /// audience configured in the pod spec; this field is informational there.
+    /// metadata endpoint (defaults to <c>"westyx-nexus"</c> there). For Azure IMDS
+    /// and AKS Workload Identity Entra ID exchange (<c>$AZURE_FEDERATED_TOKEN_FILE</c>
+    /// with <c>AZURE_CLIENT_ID</c>, <c>AZURE_TENANT_ID</c>, and <c>AZURE_AUTHORITY_HOST</c>)
+    /// set this to your app registration's Application ID URI (<c>api://&lt;client-id&gt;</c>).
+    /// Kubernetes and AWS projected tokens carry the audience configured in the pod spec;
+    /// this field is informational there.
     /// </summary>
     public string? Audience { get; init; }
 }
