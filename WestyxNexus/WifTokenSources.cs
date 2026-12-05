@@ -357,11 +357,8 @@ internal static class WifTokenSources
         if (string.IsNullOrEmpty(audience) || !audience.StartsWith(AppIdUriPrefix, StringComparison.Ordinal))
             return false;
 
-        foreach (var ch in audience)
-        {
-            if (char.IsWhiteSpace(ch) || ch < 0x21 || ch > 0x7e || ch is '?' or '#')
-                return false;
-        }
+        if (audience.Any(static ch => char.IsWhiteSpace(ch) || ch < 0x21 || ch > 0x7e || ch is '?' or '#'))
+            return false;
 
         var id = audience[AppIdUriPrefix.Length..].TrimEnd('/');
         return id.Length > 0;
@@ -373,14 +370,8 @@ internal static class WifTokenSources
         if (string.IsNullOrEmpty(clientId))
             throw new NexusWifNotConfiguredException($"{AzureClientIdEnv} is not set.");
 
-        if (clientId.Length > 255)
+        if (clientId.Length > 255 || clientId.Any(static ch => ch < 0x21 || ch > 0x7e))
             throw new NexusWifNotConfiguredException($"Invalid {AzureClientIdEnv}.");
-
-        foreach (var ch in clientId)
-        {
-            if (ch < 0x21 || ch > 0x7e)
-                throw new NexusWifNotConfiguredException($"Invalid {AzureClientIdEnv}.");
-        }
 
         return clientId;
     }
@@ -394,16 +385,10 @@ internal static class WifTokenSources
         if (tenantId.Length > 255
             || tenantId[0] == '.'
             || tenantId[^1] == '.'
-            || tenantId.Contains("..", StringComparison.Ordinal))
+            || tenantId.Contains("..", StringComparison.Ordinal)
+            || tenantId.Any(static ch => ch is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '.')))
         {
             throw new NexusWifNotConfiguredException($"Invalid {AzureTenantIdEnv}.");
-        }
-
-        foreach (var ch in tenantId)
-        {
-            var isValid = ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '.';
-            if (!isValid)
-                throw new NexusWifNotConfiguredException($"Invalid {AzureTenantIdEnv}.");
         }
 
         return tenantId;
@@ -448,12 +433,9 @@ internal static class WifTokenSources
         if (string.IsNullOrEmpty(token))
             throw new NexusWifNotConfiguredException("The OIDC token is empty.");
 
-        foreach (var ch in token)
-        {
-            if (ch < 0x21 || ch > 0x7e)
-                throw new NexusWifNotConfiguredException(
-                    "The OIDC token contains whitespace, a control character or non-ASCII.");
-        }
+        if (token.Any(static ch => ch < 0x21 || ch > 0x7e))
+            throw new NexusWifNotConfiguredException(
+                "The OIDC token contains whitespace, a control character or non-ASCII.");
 
         return token;
     }
@@ -478,61 +460,64 @@ internal static class WifTokenSources
         {
             var rawAssertion = await readFederated(ct).ConfigureAwait(false);
             var assertion = ValidateOidcToken(rawAssertion);
+            return await ExchangeEntraTokenAsync(httpClient, endpoint, clientId, scope, assertion, ct)
+                .ConfigureAwait(false);
+        };
+    }
 
-            using var content = new FormUrlEncodedContent(
-            [
-                new KeyValuePair<string, string>("grant_type", "client_credentials"),
-                new KeyValuePair<string, string>("client_id", clientId),
-                new KeyValuePair<string, string>("client_assertion_type", EntraClientAssertionType),
-                new KeyValuePair<string, string>("client_assertion", assertion),
-                new KeyValuePair<string, string>("scope", scope),
-            ]);
-            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
-            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+    private static async Task<string> ExchangeEntraTokenAsync(
+        HttpClient httpClient,
+        Uri endpoint,
+        string clientId,
+        string scope,
+        string assertion,
+        CancellationToken ct)
+    {
+        using var content = new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "client_credentials"),
+            new KeyValuePair<string, string>("client_id", clientId),
+            new KeyValuePair<string, string>("client_assertion_type", EntraClientAssertionType),
+            new KeyValuePair<string, string>("client_assertion", assertion),
+            new KeyValuePair<string, string>("scope", scope),
+        ]);
+        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-            try
-            {
-                using var resp = await httpClient
-                    .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct)
-                    .ConfigureAwait(false);
-                if (resp.StatusCode != HttpStatusCode.OK)
-                {
-                    throw new NexusWifTokenExchangeFailedException(
-                        $"Azure Entra ID token endpoint returned {(int)resp.StatusCode}.");
-                }
-
-                var raw = await BoundedContentReader
-                    .ReadBoundedAsync(resp.Content, BoundedContentReader.MaxMetadataBytes, ct)
-                    .ConfigureAwait(false);
-
-                var body = JsonSerializer.Deserialize(raw, NexusJsonContext.Default.AzureImdsResponse);
-                if (body is null || string.IsNullOrEmpty(body.AccessToken))
-                    throw new NexusWifTokenExchangeFailedException("Azure Entra ID returned an empty access_token.");
-
-                return body.AccessToken.Trim();
-            }
-            catch (NexusException)
-            {
-                throw;
-            }
-            catch (HttpRequestException)
-            {
-                throw new NexusWifTokenExchangeFailedException("Azure Entra ID token exchange request failed.");
-            }
-            catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        try
+        {
+            using var resp = await httpClient
+                .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct)
+                .ConfigureAwait(false);
+            if (resp.StatusCode != HttpStatusCode.OK)
             {
                 throw new NexusWifTokenExchangeFailedException(
-                    $"Azure Entra ID token exchange timed out after {httpClient.Timeout.TotalSeconds:0} s.");
+                    $"Azure Entra ID token endpoint returned {(int)resp.StatusCode}.");
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                throw new NexusWifTokenExchangeFailedException("Azure Entra ID token response was invalid.");
-            }
-        };
+
+            var raw = await BoundedContentReader
+                .ReadBoundedAsync(resp.Content, BoundedContentReader.MaxMetadataBytes, ct)
+                .ConfigureAwait(false);
+
+            var body = JsonSerializer.Deserialize(raw, NexusJsonContext.Default.AzureImdsResponse);
+            if (body is null || string.IsNullOrEmpty(body.AccessToken))
+                throw new NexusWifTokenExchangeFailedException("Azure Entra ID returned an empty access_token.");
+
+            return body.AccessToken.Trim();
+        }
+        catch (HttpRequestException)
+        {
+            throw new NexusWifTokenExchangeFailedException("Azure Entra ID token exchange request failed.");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new NexusWifTokenExchangeFailedException(
+                $"Azure Entra ID token exchange timed out after {httpClient.Timeout.TotalSeconds:0} s.");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            throw new NexusWifTokenExchangeFailedException("Azure Entra ID token response was invalid.");
+        }
     }
 
     /// <summary>Read on every call: kubelet rotates the file.</summary>
