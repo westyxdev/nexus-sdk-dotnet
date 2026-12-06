@@ -359,6 +359,8 @@ public sealed class NexusWifDeveloperTests : IDisposable
     [Fact]
     public async Task AutoDetect_Kubernetes_WinsOverDeveloper()
     {
+        SetEnv(WifTokenSources.AwsTokenEnv, null);
+        SetEnv(WifTokenSources.AzureFederatedTokenEnv, null);
         SetEnv(WifDeveloper.TokenEnv, "dev-session-jwt");
         var k8s = WriteTempToken("k8s-projected-token");
         try

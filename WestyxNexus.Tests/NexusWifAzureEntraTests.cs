@@ -626,4 +626,132 @@ public sealed class NexusWifAzureEntraTests
             File.Delete(tokenFile);
         }
     }
+
+    [Fact]
+    public async Task AutoDetect_PrefersAwsOverKubernetes()
+    {
+        var k8sFile = WriteTempToken("k8s-sa-jwt");
+        var awsFile = WriteTempToken("aws-irsa-jwt");
+        var azureFile = WriteTempToken("azure-aks-jwt");
+        try
+        {
+            using var e0 = new EnvScope(WifTokenSources.AwsTokenEnv, awsFile);
+            using var e1 = new EnvScope(WifTokenSources.AzureFederatedTokenEnv, azureFile);
+
+            var resolution = await WifTokenSources.ResolveAutoForTestsAsync(
+                new WifConfig { Enabled = true, Provider = WifProvider.Auto },
+                TestBaseUri,
+                k8sFile);
+
+            Assert.Equal("aws", resolution.Provider);
+            var payload = await resolution.ExchangePayload!(TestContext.Current.CancellationToken);
+            using var doc = JsonDocument.Parse(payload);
+            Assert.Equal("aws-irsa-jwt", doc.RootElement.GetProperty("oidc_token").GetString());
+        }
+        finally
+        {
+            File.Delete(k8sFile);
+            File.Delete(awsFile);
+            File.Delete(azureFile);
+        }
+    }
+
+    [Fact]
+    public async Task AutoDetect_PrefersAzureFederatedDirectOverKubernetes()
+    {
+        var k8sFile = WriteTempToken("k8s-sa-jwt");
+        var azureFile = WriteTempToken("azure-direct-jwt");
+        try
+        {
+            using var e0 = new EnvScope(WifTokenSources.AwsTokenEnv, null);
+            using var e1 = new EnvScope(WifTokenSources.AzureFederatedTokenEnv, azureFile);
+            using var e2 = new EnvScope(WifTokenSources.AzureClientIdEnv, null);
+            using var e3 = new EnvScope(WifTokenSources.AzureTenantIdEnv, null);
+            using var e4 = new EnvScope(WifTokenSources.AzureAuthorityHostEnv, null);
+
+            var resolution = await WifTokenSources.ResolveAutoForTestsAsync(
+                new WifConfig { Enabled = true, Provider = WifProvider.Auto },
+                TestBaseUri,
+                k8sFile);
+
+            Assert.Equal("azure", resolution.Provider);
+            var payload = await resolution.ExchangePayload!(TestContext.Current.CancellationToken);
+            using var doc = JsonDocument.Parse(payload);
+            Assert.Equal("azure-direct-jwt", doc.RootElement.GetProperty("oidc_token").GetString());
+        }
+        finally
+        {
+            File.Delete(k8sFile);
+            File.Delete(azureFile);
+        }
+    }
+
+    [Fact]
+    public async Task AutoDetect_PrefersAzureFederatedOverKubernetes_WithApiAudience()
+    {
+        const string tenantId = "11111111-2222-3333-4444-555555555555";
+        const string clientId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        const string audience = "api://99999999-8888-7777-6666-555555555555";
+
+        var k8sFile = WriteTempToken("k8s-sa-jwt");
+        var azureFile = WriteTempToken("aks-auto-jwt");
+        try
+        {
+            using var entra = WireMockServer.Start();
+            entra.Given(Request.Create().WithPath($"/{tenantId}/oauth2/v2.0/token").UsingPost())
+                .RespondWith(Response.Create().WithStatusCode(200)
+                    .WithHeader("Content-Type", "application/json")
+                    .WithBody("""{"access_token":"entra-over-k8s-token"}"""));
+
+            using var e0 = new EnvScope(WifTokenSources.AwsTokenEnv, null);
+            using var e1 = new EnvScope(WifTokenSources.AzureFederatedTokenEnv, azureFile);
+            using var e2 = new EnvScope(WifTokenSources.AzureClientIdEnv, clientId);
+            using var e3 = new EnvScope(WifTokenSources.AzureTenantIdEnv, tenantId);
+            using var e4 = new EnvScope(WifTokenSources.AzureAuthorityHostEnv, entra.Url);
+
+            var resolution = await WifTokenSources.ResolveAutoForTestsAsync(
+                new WifConfig { Enabled = true, Provider = WifProvider.Auto, Audience = audience },
+                TestBaseUri,
+                k8sFile,
+                entraClient: null,
+                allowLoopbackEntraHttp: true);
+
+            Assert.Equal("azure", resolution.Provider);
+            var payload = await resolution.ExchangePayload!(TestContext.Current.CancellationToken);
+            using var doc = JsonDocument.Parse(payload);
+            Assert.Equal("entra-over-k8s-token", doc.RootElement.GetProperty("oidc_token").GetString());
+        }
+        finally
+        {
+            File.Delete(k8sFile);
+            File.Delete(azureFile);
+        }
+    }
+
+    [Fact]
+    public async Task AutoDetect_FallsBackToKubernetes_WhenAwsAndAzureFilesAreStaleOrMissing()
+    {
+        var k8sFile = WriteTempToken("k8s-sa-jwt");
+        var missingAws = Path.Combine(Path.GetTempPath(), $"missing-aws-{Guid.NewGuid():N}");
+        var missingAzure = Path.Combine(Path.GetTempPath(), $"missing-azure-{Guid.NewGuid():N}");
+        try
+        {
+            using var e0 = new EnvScope(WifTokenSources.AwsTokenEnv, missingAws);
+            using var e1 = new EnvScope(WifTokenSources.AzureFederatedTokenEnv, missingAzure);
+
+            var resolution = await WifTokenSources.ResolveAutoForTestsAsync(
+                new WifConfig { Enabled = true, Provider = WifProvider.Auto },
+                TestBaseUri,
+                k8sFile);
+
+            Assert.Equal("kubernetes", resolution.Provider);
+            var payload = await resolution.ExchangePayload!(TestContext.Current.CancellationToken);
+            using var doc = JsonDocument.Parse(payload);
+            Assert.Equal("k8s-sa-jwt", doc.RootElement.GetProperty("oidc_token").GetString());
+        }
+        finally
+        {
+            File.Delete(k8sFile);
+        }
+    }
 }

@@ -259,18 +259,19 @@ internal static class WifTokenSources
     {
         var (cfg, baseUri, audience, developerDirectory, kubernetesTokenPath, probe, time, log) = d;
 
-        if (File.Exists(kubernetesTokenPath))
-            return new WifResolution("kubernetes", OidcPayload(Kubernetes(kubernetesTokenPath)), null);
-
         var awsPath = Environment.GetEnvironmentVariable(AwsTokenEnv);
         if (!string.IsNullOrEmpty(awsPath) && File.Exists(awsPath))
             return new WifResolution("aws", OidcPayload(Aws()), null);
 
-        // Before the two network probes: a file check is free, a live probe costs up
-        // to a second.
+        // Before the generic Kubernetes token file and the two network probes:
+        // EKS IRSA and AKS Workload Identity pods also mount the default
+        // service-account token, so cloud-projected files must take precedence.
         var azurePath = Environment.GetEnvironmentVariable(AzureFederatedTokenEnv);
         if (!string.IsNullOrEmpty(azurePath) && File.Exists(azurePath))
             return new WifResolution("azure", OidcPayload(AzureSource(cfg, d.EntraClient, d.AllowLoopbackEntraHttp)), null);
+
+        if (File.Exists(kubernetesTokenPath))
+            return new WifResolution("kubernetes", OidcPayload(Kubernetes(kubernetesTokenPath)), null);
 
         if (await probe(GcpProbeUrl, "Metadata-Flavor", "Google").ConfigureAwait(false))
             return new WifResolution("gcp", OidcPayload(Gcp(audience)), null);
@@ -285,8 +286,8 @@ internal static class WifTokenSources
 
         throw new NexusWifNotConfiguredException(
             "Workload identity federation auto-detect found no matching provider " +
-            "(checked: kubernetes service-account file, AWS_WEB_IDENTITY_TOKEN_FILE file, " +
-            "AZURE_FEDERATED_TOKEN_FILE file, GCP metadata.google.internal probe, " +
+            "(checked: AWS_WEB_IDENTITY_TOKEN_FILE file, AZURE_FEDERATED_TOKEN_FILE file, " +
+            "kubernetes service-account file, GCP metadata.google.internal probe, " +
             $"Azure 169.254.169.254 IMDS probe, {WifDeveloper.TokenEnv} and " +
             $"{WifDeveloper.CredentialsPath(developerDirectory)}). " +
             "Set WifConfig.Provider, supply WifConfig.CredentialSource, or run 'westyx dev setup' " +
