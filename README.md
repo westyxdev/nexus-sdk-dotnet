@@ -19,7 +19,7 @@ and a live connection delivers a change made in the console within milliseconds.
 | `WestyxNexus.Wif.Aws` | AWS IAM workload identity (ECS, Fargate, Lambda, EC2) |
 
 All six target `net10.0`, share one version number, and are trim- and Native-AOT
-compatible. Latest release: **v0.23.0**.
+compatible. Latest release: **v0.23.1**.
 
 ## Install
 

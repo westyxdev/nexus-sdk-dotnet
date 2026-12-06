@@ -16,9 +16,9 @@ namespace Westyx.Nexus;
 ///
 /// <para>
 /// <see cref="Provider"/> selects the credential source; <see cref="WifProvider.Auto"/>
-/// - the default - probes the environment in order: kubernetes, AWS IRSA, Azure,
-/// GCP, and finally <see cref="WifProvider.Developer"/>, so a real cloud identity
-/// always wins where one exists.
+/// - the default - probes the environment in order: AWS IRSA file, Azure federated
+/// file, kubernetes, GCP, Azure IMDS, and finally <see cref="WifProvider.Developer"/>,
+/// so a real cloud identity always wins where one exists.
 /// </para>
 ///
 /// <para>

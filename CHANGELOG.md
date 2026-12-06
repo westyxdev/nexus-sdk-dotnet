@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.1] - 2026-12-06
+
+### Fixed
+- **WIF `auto` detection order:** check `$AWS_WEB_IDENTITY_TOKEN_FILE` and `$AZURE_FEDERATED_TOKEN_FILE` before `/var/run/secrets/kubernetes.io/serviceaccount/token`, so EKS IRSA and AKS Workload Identity pods using `WifProvider.Auto` select `aws` or `azure` (including Entra ID `client_assertion` exchange when `Audience` is `api://<client-id>`) instead of the mounted Kubernetes ServiceAccount token.
+
+### Changed
+- **Upgrade note (`WifProvider.Auto` on EKS IRSA / AKS pods):** pods that mount both the default Kubernetes ServiceAccount token and `$AWS_WEB_IDENTITY_TOKEN_FILE` or `$AZURE_FEDERATED_TOKEN_FILE` now send the cloud-projected token (or Entra ID access token when `Audience` is `api://...`) instead of the ServiceAccount token. Deployments relying on a `kubernetes` trust policy matched to the ServiceAccount token should either update the trust policy or set `Provider = WifProvider.Kubernetes` explicitly.
+
 ## [0.23.0] - 2026-12-05
 
 ### Added
