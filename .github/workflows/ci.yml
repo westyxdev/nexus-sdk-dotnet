@@ -156,14 +156,17 @@ jobs:
           TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           python3 - <<'PY'
-          import glob, os, re, sys, zipfile
+          import os, re, sys, zipfile
 
           ver = os.environ.get("TAG_NAME", "").lstrip("v")
           if not ver:
-              matches = glob.glob("nupkg/WestyxNexus.*-local.nupkg")
+              matches = [
+                  f for f in os.listdir("nupkg")
+                  if re.fullmatch(r"WestyxNexus\.\d+\.\d+\.\d+-local\.nupkg", f)
+              ]
               if len(matches) != 1:
                   sys.exit(f"ERROR: expected exactly one local WestyxNexus nupkg, found {matches}")
-              ver = os.path.basename(matches[0]).removeprefix("WestyxNexus.").removesuffix(".nupkg")
+              ver = matches[0].removeprefix("WestyxNexus.").removesuffix(".nupkg")
           pkgs = [
               "WestyxNexus",
               "WestyxNexus.Extensions.Configuration",
