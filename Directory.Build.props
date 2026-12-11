@@ -44,8 +44,10 @@
 
   <!-- Shipped packages only. -->
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
-    <!-- Version is set by CI via /p:Version="${CI_COMMIT_TAG}". Local fallback only. -->
-    <Version>0.0.0-local</Version>
+    <!-- Version is set by CI via /p:Version="${TAG_NAME#v}". Local fallback matches
+         PackageValidationBaselineVersion so CP0003 assembly-version checks pass on non-tag builds. -->
+    <PackageValidationBaselineVersion>0.23.1</PackageValidationBaselineVersion>
+    <Version>$(PackageValidationBaselineVersion)-local</Version>
     <Authors>Westyx</Authors>
     <RepositoryUrl>https://github.com/westyxdev/nexus-sdk-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -74,9 +76,9 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
 
     <!-- Package validation guards against accidental public API breaks on every `dotnet pack`
-         against the published NuGet.org baseline (bumped manually after each release, and to 1.0.0 once 1.0 ships). -->
+         against the published NuGet.org baseline (PackageValidationBaselineVersion above,
+         bumped manually after each release, and to 1.0.0 once 1.0 ships). -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.23.1</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <!-- Every shipped package carries the repository README. Declaring it here

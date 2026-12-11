@@ -77,7 +77,10 @@ jobs:
             bash -ec '
               cp -a /src /tmp/work && cd /tmp/work
               VERSION="${TAG_NAME#v}"
-              VERSION="${VERSION:-0.0.0-local}"
+              VERSION_ARGS=()
+              if [ -n "${VERSION}" ]; then
+                VERSION_ARGS=(/p:Version="${VERSION}")
+              fi
               for PKG in \
                 WestyxNexus \
                 WestyxNexus.Extensions.Configuration \
@@ -88,7 +91,7 @@ jobs:
                 dotnet pack "${PKG}/${PKG}.csproj" \
                   --configuration Release \
                   --output /tmp/nupkg \
-                  /p:Version="${VERSION}" \
+                  "${VERSION_ARGS[@]}" \
                   /p:ContinuousIntegrationBuild=true
               done
               cp -a /tmp/nupkg/. /src/nupkg/
@@ -153,9 +156,14 @@ jobs:
           TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           python3 - <<'PY'
-          import os, re, sys, zipfile
+          import glob, os, re, sys, zipfile
 
-          ver = os.environ.get("TAG_NAME", "").lstrip("v") or "0.0.0-local"
+          ver = os.environ.get("TAG_NAME", "").lstrip("v")
+          if not ver:
+              matches = glob.glob("nupkg/WestyxNexus.*-local.nupkg")
+              if len(matches) != 1:
+                  sys.exit(f"ERROR: expected exactly one local WestyxNexus nupkg, found {matches}")
+              ver = os.path.basename(matches[0]).removeprefix("WestyxNexus.").removesuffix(".nupkg")
           pkgs = [
               "WestyxNexus",
               "WestyxNexus.Extensions.Configuration",
