@@ -73,9 +73,10 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
 
-    <!-- Package validation verifies target frameworks and package surface consistency.
-         PackageValidationBaselineVersion stays unset pre-1.0 while breaking changes are allowed. -->
+    <!-- Package validation guards against accidental public API breaks on every `dotnet pack`
+         against the published NuGet.org baseline (bumped manually after each release, and to 1.0.0 once 1.0 ships). -->
     <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>0.23.1</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <!-- Every shipped package carries the repository README. Declaring it here

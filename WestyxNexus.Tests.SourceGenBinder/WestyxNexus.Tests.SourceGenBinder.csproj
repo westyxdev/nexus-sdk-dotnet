@@ -38,14 +38,9 @@
          inert until the corresponding command-line switch is passed. -->
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
-    <!-- 10.0.0 rather than the 8.0.0 the shipped packages pin: the 8.0.0 generator
-         emits the legacy InterceptsLocationAttribute(string, int, int), which
-         Roslyn in the .NET 10 SDK drops with CS9270 - the generated binder would
-         then never run and this project would test nothing. This applies to the
-         test project only; the shipped packages keep their 8.0.0 floor. -->
-    <PackageReference Include="Microsoft.Extensions.Configuration" VersionOverride="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" VersionOverride="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" VersionOverride="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
   </ItemGroup>
 
   <ItemGroup>
