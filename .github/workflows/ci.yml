@@ -36,6 +36,7 @@ jobs:
 
   test-sdk-runtime-forward:
     name: Test runtime roll-forward (.NET 11)
+    needs: [test-sdk]
     runs-on: [self-hosted, build]
     steps:
       - uses: actions/checkout@v7
