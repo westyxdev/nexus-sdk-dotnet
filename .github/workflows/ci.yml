@@ -36,6 +36,7 @@ jobs:
 
   test-sdk-runtime-forward:
     name: Test runtime roll-forward (.NET 11)
+    needs: [test-sdk]
     runs-on: [self-hosted, build]
     steps:
       - uses: actions/checkout@v7
@@ -76,7 +77,10 @@ jobs:
             bash -ec '
               cp -a /src /tmp/work && cd /tmp/work
               VERSION="${TAG_NAME#v}"
-              VERSION="${VERSION:-0.0.0-local}"
+              VERSION_ARGS=()
+              if [ -n "${VERSION}" ]; then
+                VERSION_ARGS=(/p:Version="${VERSION}")
+              fi
               for PKG in \
                 WestyxNexus \
                 WestyxNexus.Extensions.Configuration \
@@ -87,7 +91,7 @@ jobs:
                 dotnet pack "${PKG}/${PKG}.csproj" \
                   --configuration Release \
                   --output /tmp/nupkg \
-                  /p:Version="${VERSION}" \
+                  "${VERSION_ARGS[@]}" \
                   /p:ContinuousIntegrationBuild=true
               done
               cp -a /tmp/nupkg/. /src/nupkg/
@@ -154,7 +158,15 @@ jobs:
           python3 - <<'PY'
           import os, re, sys, zipfile
 
-          ver = os.environ.get("TAG_NAME", "").lstrip("v") or "0.0.0-local"
+          ver = os.environ.get("TAG_NAME", "").lstrip("v")
+          if not ver:
+              matches = [
+                  f for f in os.listdir("nupkg")
+                  if re.fullmatch(r"WestyxNexus\.\d+\.\d+\.\d+-local\.nupkg", f)
+              ]
+              if len(matches) != 1:
+                  sys.exit(f"ERROR: expected exactly one local WestyxNexus nupkg, found {matches}")
+              ver = matches[0].removeprefix("WestyxNexus.").removesuffix(".nupkg")
           pkgs = [
               "WestyxNexus",
               "WestyxNexus.Extensions.Configuration",

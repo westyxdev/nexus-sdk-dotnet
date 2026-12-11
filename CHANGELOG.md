@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.24.0] - 2026-12-11
+
+### Changed
+- **Breaking - `Microsoft.Extensions.*` floor raised to `10.0.0`:** Raised all shipped `Microsoft.Extensions.*` package dependencies (including `Microsoft.Extensions.Configuration.Binder`) from `8.0.0` to `10.0.0` to match `TargetFrameworks=net10.0`. Consumers opting into the configuration binding source generator (`EnableConfigurationBindingGenerator`, Native AOT, or trimmed publish) now get the .NET 10 generator without `CS9270` warnings or reflection fallback. **Migration:** raise any direct `Microsoft.Extensions.*` references in your application to `10.0.0` or newer to avoid NuGet `NU1605` downgrade errors.
+- **Package validation baseline:** Set `PackageValidationBaselineVersion` against published NuGet.org packages so `dotnet pack` catches accidental public API breaks automatically.
+
 ## [0.23.1] - 2026-12-06
 
 ### Fixed
