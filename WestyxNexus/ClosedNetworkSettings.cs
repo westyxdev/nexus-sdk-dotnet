@@ -57,31 +57,7 @@ internal sealed class ClosedNetworkSettings
                 "cannot be set when ClosedNetwork is explicitly false.");
         }
 
-        Uri? resolvedProxyUri;
-        if (closedNetwork == false)
-        {
-            resolvedProxyUri = null;
-        }
-        else
-        {
-            var envProxyUrl = explicitProxyUrl is null ? ReadEnv(NexusConfig.ProxyUrlEnvironmentVariable) : null;
-            var effectiveProxyUrl = explicitProxyUrl ?? envProxyUrl;
-            var proxyUrlSource = explicitProxyUrl is not null
-                ? nameof(NexusConfig.ProxyUrl)
-                : NexusConfig.ProxyUrlEnvironmentVariable;
-            if (effectiveProxyUrl is not null)
-            {
-                resolvedProxyUri = ValidateProxyUrl(effectiveProxyUrl, proxyUrlSource);
-            }
-            else if (effectiveClosedNetwork)
-            {
-                resolvedProxyUri = new Uri($"http://127.0.0.1:{effectiveProxyPort}");
-            }
-            else
-            {
-                resolvedProxyUri = null;
-            }
-        }
+        var resolvedProxyUri = ResolveProxyUri(closedNetwork, effectiveClosedNetwork, effectiveProxyPort, explicitProxyUrl);
 
         if (resolvedProxyUri is not null && baseUri is not null && baseUri.Scheme != Uri.UriSchemeHttps)
         {
@@ -91,19 +67,48 @@ internal sealed class ClosedNetworkSettings
                 $"must use https:// when closed-network proxy is active (from {endpointSource}).");
         }
 
-        var explicitCaCertFile = Normalize(caCertFile);
-        var effectiveCaCertFile = explicitCaCertFile ?? ReadEnv(NexusConfig.CaCertEnvironmentVariable);
-        var caCertSource = explicitCaCertFile is not null
-            ? nameof(NexusConfig.CaCertFile)
-            : NexusConfig.CaCertEnvironmentVariable;
-        var customCaDerCerts = effectiveCaCertFile is not null
-            ? LoadCustomCaDerCerts(effectiveCaCertFile, caCertSource)
-            : [];
+        var customCaDerCerts = ResolveCustomCaCerts(caCertFile);
 
         if (resolvedProxyUri is null && customCaDerCerts.Length == 0)
             return None;
 
         return new ClosedNetworkSettings(resolvedProxyUri, customCaDerCerts);
+    }
+
+    private static Uri? ResolveProxyUri(
+        bool? closedNetwork,
+        bool effectiveClosedNetwork,
+        int effectiveProxyPort,
+        string? explicitProxyUrl)
+    {
+        if (closedNetwork == false)
+            return null;
+
+        var effectiveProxyUrl = explicitProxyUrl ?? ReadEnv(NexusConfig.ProxyUrlEnvironmentVariable);
+        if (effectiveProxyUrl is not null)
+        {
+            var source = explicitProxyUrl is not null
+                ? nameof(NexusConfig.ProxyUrl)
+                : NexusConfig.ProxyUrlEnvironmentVariable;
+            return ValidateProxyUrl(effectiveProxyUrl, source);
+        }
+
+        return effectiveClosedNetwork
+            ? new Uri($"http://127.0.0.1:{effectiveProxyPort}")
+            : null;
+    }
+
+    private static byte[][] ResolveCustomCaCerts(string? caCertFile)
+    {
+        var explicitCaCertFile = Normalize(caCertFile);
+        var effectiveCaCertFile = explicitCaCertFile ?? ReadEnv(NexusConfig.CaCertEnvironmentVariable);
+        if (effectiveCaCertFile is null)
+            return [];
+
+        var source = explicitCaCertFile is not null
+            ? nameof(NexusConfig.CaCertFile)
+            : NexusConfig.CaCertEnvironmentVariable;
+        return LoadCustomCaDerCerts(effectiveCaCertFile, source);
     }
 
     internal void ApplyTo(SocketsHttpHandler handler)

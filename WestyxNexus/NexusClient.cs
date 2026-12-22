@@ -363,18 +363,7 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
         var baseUri = ValidateEndpoint(config, out var endpointSource);
         ValidateConfig(config);
         var closedNetwork = ClosedNetworkSettings.Resolve(config, baseUri, endpointSource);
-        if (closedNetwork.IsActive)
-        {
-            if (config.HttpClient is not null)
-                throw new NexusConfigException(
-                    nameof(NexusConfig.HttpClient),
-                    "cannot be used when closed-network proxy or custom CA is active.");
-
-            if (config.StreamHandler is not null)
-                throw new NexusConfigException(
-                    nameof(NexusConfig.StreamHandler),
-                    "cannot be used when closed-network proxy or custom CA is active.");
-        }
+        ValidateClosedNetworkClientOwnership(config, closedNetwork);
 
         var ttl = config.Ttl ?? DefaultTtl;
         var time = config.TimeProvider ?? TimeProvider.System;
@@ -1193,6 +1182,22 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
                     nameof(config.SseReconnectCooldown),
                     $"entry {i} must be at least 1 minute, got {cooldown[i]}.");
         }
+    }
+
+    private static void ValidateClosedNetworkClientOwnership(NexusConfig config, ClosedNetworkSettings closedNetwork)
+    {
+        if (!closedNetwork.IsActive)
+            return;
+
+        if (config.HttpClient is not null)
+            throw new NexusConfigException(
+                nameof(NexusConfig.HttpClient),
+                "cannot be used when closed-network proxy or custom CA is active.");
+
+        if (config.StreamHandler is not null)
+            throw new NexusConfigException(
+                nameof(NexusConfig.StreamHandler),
+                "cannot be used when closed-network proxy or custom CA is active.");
     }
 
     internal TimeSpan[] ResolvePollingSchedule()
