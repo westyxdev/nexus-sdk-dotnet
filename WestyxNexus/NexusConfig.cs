@@ -176,4 +176,59 @@ public sealed class NexusConfig
     /// values) to standard error when no <see cref="LoggerFactory"/> is given.
     /// </summary>
     public const string LogStartupEnvironmentVariable = "WESTYX_NEXUS_LOG_STARTUP";
+
+    /// <summary>The environment variable controlling <see cref="ClosedNetwork"/>.</summary>
+    public const string ClosedNetworkEnvironmentVariable = "WESTYX_CLOSED_NETWORK";
+
+    /// <summary>The environment variable controlling <see cref="ProxyPort"/>.</summary>
+    public const string ProxyPortEnvironmentVariable = "WESTYX_PROXY_PORT";
+
+    /// <summary>The environment variable controlling <see cref="ProxyUrl"/>.</summary>
+    public const string ProxyUrlEnvironmentVariable = "WESTYX_PROXY_URL";
+
+    /// <summary>The environment variable controlling <see cref="CaCertFile"/>.</summary>
+    public const string CaCertEnvironmentVariable = "WESTYX_CA_CERT";
+
+    /// <summary>The default loopback HTTP <c>CONNECT</c> proxy port for closed-network mode.</summary>
+    public const int DefaultProxyPort = 24790;
+
+    /// <summary>
+    /// Enables routing Nexus HTTP and SSE requests through the local loopback HTTP/1.1
+    /// <c>CONNECT</c> proxy (<c>http://127.0.0.1:&lt;ProxyPort&gt;</c>) when no
+    /// <see cref="ProxyUrl"/> resolves.
+    /// <para>
+    /// Left <c>null</c>, falls back to <see cref="ClosedNetworkEnvironmentVariable"/>
+    /// (default <c>false</c>). Explicitly setting <c>false</c> disables proxy mode even
+    /// when environment variables are set, and conflicts with an explicit
+    /// <see cref="ProxyUrl"/>.
+    /// </para>
+    /// </summary>
+    public bool? ClosedNetwork { get; init; }
+
+    /// <summary>
+    /// Overrides the loopback proxy port used when <see cref="ClosedNetwork"/> is active
+    /// and no <see cref="ProxyUrl"/> resolves. Must be in <c>1..65535</c>; validated even
+    /// when proxy mode is disabled.
+    /// Left <c>null</c>, falls back to <see cref="ProxyPortEnvironmentVariable"/>, then
+    /// <see cref="DefaultProxyPort"/> (<c>24790</c>).
+    /// </summary>
+    public int? ProxyPort { get; init; }
+
+    /// <summary>
+    /// Explicit absolute <c>http://</c> proxy URL override (e.g.
+    /// <c>http://wxnet-sidecar:24790</c>). Must not contain userinfo, query string,
+    /// fragment, or a non-root path. Setting it implicitly enables proxy mode for
+    /// Nexus requests only; cloud WIF metadata and Entra token clients are unaffected.
+    /// Left <c>null</c> or empty, falls back to <see cref="ProxyUrlEnvironmentVariable"/>
+    /// unless <see cref="ClosedNetwork"/> is explicitly <c>false</c>.
+    /// </summary>
+    public string? ProxyUrl { get; init; }
+
+    /// <summary>
+    /// Path to a custom Root CA PEM bundle augmenting the system trust store for
+    /// verifying internal Self-Hosted Nexus TLS certificates. Usable with or without
+    /// proxy mode; applies exclusively to Nexus API and SSE clients.
+    /// Left <c>null</c> or empty, falls back to <see cref="CaCertEnvironmentVariable"/>.
+    /// </summary>
+    public string? CaCertFile { get; init; }
 }

@@ -76,6 +76,26 @@ string paymentKey     = client.GetSecret("payment.api_key");
 bool newCheckout      = client.GetFlag("new.checkout");
 ```
 
+## Closed-network proxy & custom Root CA
+
+For Self-Hosted / BYOC deployments reached through a `wxnet` loopback HTTP/1.1 `CONNECT` proxy
+or signed by a private internal Root CA, configure either `NexusConfig` / `NexusOptions` or the
+matching environment variables:
+
+| Environment variable | Property | Default | Behavior |
+|---|---|---|---|
+| `WESTYX_CLOSED_NETWORK` | `ClosedNetwork` | `false` | Routes Nexus HTTP and SSE calls via `http://127.0.0.1:<ProxyPort>` when no `ProxyUrl` resolves. |
+| `WESTYX_PROXY_PORT` | `ProxyPort` | `24790` | Overrides the loopback proxy port (`1..65535`, validated even when proxy mode is disabled). |
+| `WESTYX_PROXY_URL` | `ProxyUrl` | unset | Explicit `http://` proxy URL (no userinfo, query, fragment, or non-root path). Implicitly enables proxy mode unless `ClosedNetwork` is explicitly `false`. |
+| `WESTYX_CA_CERT` | `CaCertFile` | unset | PEM bundle augmenting system roots for Nexus TLS verification (usable with or without a proxy). |
+
+Proxy and custom CA settings apply exclusively to Nexus API and SSE clients (cloud WIF metadata
+and Entra ID token clients are unaffected) and require an `https://` `BaseUrl` when a proxy is
+active. Supplying a custom `HttpClient` or `StreamHandler` alongside active proxy or CA settings
+fails fast. On the dependency-injection path, replacing a client's primary handler via
+`services.AddHttpClient(NexusHttpClientNames.Sync).ConfigurePrimaryHttpMessageHandler(...)` (or
+`Stream`) overrides the SDK's proxy and custom Root CA wiring.
+
 ## Version history
 
 Each release, with migration steps for the breaking ones:

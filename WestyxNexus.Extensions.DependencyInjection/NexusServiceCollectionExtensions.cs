@@ -75,6 +75,10 @@ public static class NexusServiceCollectionExtensions
             o.StreamIdleTimeout    = config.StreamIdleTimeout;
             o.StreamConnectTimeout = config.StreamConnectTimeout;
             o.LogSyncErrors        = config.LogSyncErrors;
+            o.ClosedNetwork        = config.ClosedNetwork;
+            o.ProxyPort            = config.ProxyPort;
+            o.ProxyUrl             = config.ProxyUrl;
+            o.CaCertFile           = config.CaCertFile;
         }, config.LoggerFactory, config.Observer);
     }
 
@@ -125,6 +129,11 @@ public static class NexusServiceCollectionExtensions
     /// neither <see cref="NexusOptions.BaseUrl"/> nor <c>WESTYX_SERVICE_ENDPOINT</c> names an endpoint, or an option that belongs to
     /// <c>IHttpClientFactory</c> on this path was set on the config.
     /// </exception>
+    /// <remarks>
+    /// Replacing a client's primary handler via
+    /// <c>services.AddHttpClient(NexusHttpClientNames.Sync).ConfigurePrimaryHttpMessageHandler(...)</c>
+    /// (or <c>Stream</c>) overrides the SDK's closed-network proxy and custom Root CA wiring.
+    /// </remarks>
     public static IServiceCollection AddWestyxNexus(this IServiceCollection services, Action<NexusOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -141,21 +150,29 @@ public static class NexusServiceCollectionExtensions
         var options = new NexusOptions();
         configure(options);
 
-        ServiceEndpoint.Resolve(options.BaseUrl, "NexusOptions.BaseUrl", nameof(configure));
+        var (endpoint, endpointSource) = ServiceEndpoint.Resolve(options.BaseUrl, "NexusOptions.BaseUrl", nameof(configure));
+        _ = Uri.TryCreate(endpoint, UriKind.Absolute, out var baseUri);
+        var closedNetwork = ClosedNetworkSettings.Resolve(
+            options.ClosedNetwork, options.ProxyPort, options.ProxyUrl, options.CaCertFile, baseUri, endpointSource);
+
+        // Keep the first registration's settings in sync with TryAddSingleton(NexusClientProvider)
+        // so a later AddWestyxNexus call cannot overwrite the shared named clients' proxy or CA.
+        services.TryAddSingleton(closedNetwork);
 
         // Redirects are refused on both clients: every request carries a credential,
         // and the runtime strips only Authorization on a cross-host redirect - the
         // SDK's X-Nexus-API-Key is a custom header it would forward. Cookies are off:
         // the API sets none, and a pooled handler would share a jar across requests.
-        // Handler rotation stays the factory's.
+        // Handler rotation stays the factory's. Overriding the primary handler via
+        // ConfigurePrimaryHttpMessageHandler replaces closed-network proxy/CA wiring.
         services.AddHttpClient(NexusHttpClientNames.Sync, static c => c.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(static () => NewPrimaryHandler());
+            .ConfigurePrimaryHttpMessageHandler(static sp => NewPrimaryHandler(sp.GetRequiredService<ClosedNetworkSettings>()));
 
         // The SSE client must never time out. Each connection attempt takes a fresh
         // client, so rotation applies from the next reconnect; an expired handler
         // stays alive under a connection still open on it.
         services.AddHttpClient(NexusHttpClientNames.Stream, static c => c.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(static () => NewPrimaryHandler());
+            .ConfigurePrimaryHttpMessageHandler(static sp => NewPrimaryHandler(sp.GetRequiredService<ClosedNetworkSettings>()));
 
         services.TryAddSingleton(sp =>
         {
@@ -182,6 +199,10 @@ public static class NexusServiceCollectionExtensions
         return services;
     }
 
-    private static SocketsHttpHandler NewPrimaryHandler()
-        => new() { AllowAutoRedirect = false, UseCookies = false };
+    private static SocketsHttpHandler NewPrimaryHandler(ClosedNetworkSettings closedNetwork)
+    {
+        var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false };
+        closedNetwork.ApplyTo(handler);
+        return handler;
+    }
 }

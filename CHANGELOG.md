@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Closed-network HTTP/1.1 `CONNECT` proxy and custom Root CA support:** added `ClosedNetwork` (`WESTYX_CLOSED_NETWORK`), `ProxyPort` (`WESTYX_PROXY_PORT`, default `24790`), `ProxyUrl` (`WESTYX_PROXY_URL`), and `CaCertFile` (`WESTYX_CA_CERT`) to `NexusConfig` and `NexusOptions` (both standalone and dependency-injection paths). Custom CA certificates are stored as immutable DER bytes so they survive `IHttpClientFactory` handler rotation, augment system roots via `X509ChainTrustMode.CustomRootTrust` with `RevocationMode = NoCheck`, enforce `id-kp-serverAuth` EKU (`1.3.6.1.5.5.7.3.1`), and immediately reject missing certificates and hostname mismatches. Proxy and CA settings apply exclusively to Nexus API/SSE clients (leaving `WifTokenSources.MetadataClient` and `EntraTokenClient` untouched), reject non-`https://` endpoints when a proxy is active, reject and redact `ProxyUrl` userinfo, and enforce `1..65535` port validation even when disabled.
+
+### Changed
+- **Fail-closed injected HTTP client/handler guard:** supplying `NexusConfig.HttpClient` or `NexusConfig.StreamHandler` alongside an active resolved proxy or `CaCertFile` now throws `NexusConfigException`. Note: `westyx dev run` injects `WESTYX_CLOSED_NETWORK=true`, which will fail fast on applications injecting a custom `HttpClient` or `StreamHandler`.
+
 ## [0.24.0] - 2026-12-11
 
 ### Changed

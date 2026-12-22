@@ -12,7 +12,9 @@ namespace Westyx.Nexus.DependencyInjection;
 /// are intentionally absent: on the dependency-injection path the HTTP clients
 /// come from <c>IHttpClientFactory</c>, which is the whole point of using it.
 /// Configure them with <c>services.AddHttpClient(NexusHttpClientNames.Sync)</c>
-/// and <c>NexusHttpClientNames.Stream</c>.
+/// and <c>NexusHttpClientNames.Stream</c>. Replacing the primary handler with
+/// <c>ConfigurePrimaryHttpMessageHandler(...)</c> overrides the SDK's closed-network
+/// proxy and custom Root CA wiring.
 /// <para>
 /// <see cref="NexusConfig.LoggerFactory"/> and <see cref="NexusConfig.Observer"/>
 /// are also absent, for the same reason a service-typed property never belongs on
@@ -88,6 +90,35 @@ public sealed class NexusOptions
     /// </summary>
     public bool EnableStream { get; set; } = true;
 
+    /// <summary>
+    /// Enables routing Nexus HTTP and SSE requests through the local loopback HTTP/1.1
+    /// <c>CONNECT</c> proxy (<c>http://127.0.0.1:&lt;ProxyPort&gt;</c>) when no
+    /// <see cref="ProxyUrl"/> resolves. Mirrors <see cref="NexusConfig.ClosedNetwork"/>;
+    /// falls back to <c>WESTYX_CLOSED_NETWORK</c> when <c>null</c>.
+    /// </summary>
+    public bool? ClosedNetwork { get; set; }
+
+    /// <summary>
+    /// Overrides the loopback proxy port (<c>1..65535</c>). Mirrors
+    /// <see cref="NexusConfig.ProxyPort"/>; falls back to <c>WESTYX_PROXY_PORT</c>, then
+    /// <see cref="NexusConfig.DefaultProxyPort"/> (<c>24790</c>).
+    /// </summary>
+    public int? ProxyPort { get; set; }
+
+    /// <summary>
+    /// Explicit absolute <c>http://</c> proxy URL override without userinfo, query,
+    /// fragment, or non-root path. Mirrors <see cref="NexusConfig.ProxyUrl"/>; falls
+    /// back to <c>WESTYX_PROXY_URL</c> unless <see cref="ClosedNetwork"/> is explicitly <c>false</c>.
+    /// </summary>
+    public string? ProxyUrl { get; set; }
+
+    /// <summary>
+    /// Path to a custom Root CA PEM bundle augmenting system roots for Nexus TLS
+    /// connections only. Mirrors <see cref="NexusConfig.CaCertFile"/>; falls back to
+    /// <c>WESTYX_CA_CERT</c>.
+    /// </summary>
+    public string? CaCertFile { get; set; }
+
     internal NexusConfig ToConfig(
         Func<HttpClient> syncClients,
         Func<HttpClient> streamClients,
@@ -104,6 +135,10 @@ public sealed class NexusOptions
         StreamIdleTimeout    = StreamIdleTimeout,
         StreamConnectTimeout = StreamConnectTimeout,
         LogSyncErrors        = LogSyncErrors,
+        ClosedNetwork        = ClosedNetwork,
+        ProxyPort            = ProxyPort,
+        ProxyUrl             = ProxyUrl,
+        CaCertFile           = CaCertFile,
         TimeProvider         = TimeProvider,
         LoggerFactory        = loggerFactory,
         SyncClientFactory    = syncClients,
@@ -115,6 +150,11 @@ public sealed class NexusOptions
 /// Names of the <c>IHttpClientFactory</c> clients the SDK registers, so an
 /// application can add its own handlers, retry policies or timeouts to them.
 /// </summary>
+/// <remarks>
+/// Replacing either client's primary handler via
+/// <c>ConfigurePrimaryHttpMessageHandler(...)</c> overrides the SDK's built-in
+/// closed-network proxy and custom Root CA wiring.
+/// </remarks>
 public static class NexusHttpClientNames
 {
     /// <summary>Short-lived requests: <c>/v1/sync</c>, WIF token exchange, AB evaluation.</summary>
