@@ -318,11 +318,12 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
     /// request, so a plaintext base URL is never acceptable outside local
     /// development. <see cref="Uri.IsLoopback"/> covers localhost, 127.0.0.0/8 and [::1].
     /// </remarks>
-    private static Uri ValidateEndpoint(NexusConfig config)
+    private static Uri ValidateEndpoint(NexusConfig config, out string endpointSource)
     {
         ArgumentNullException.ThrowIfNull(config);
 
         var (endpoint, source) = ServiceEndpoint.Resolve(config.BaseUrl, nameof(NexusConfig.BaseUrl), nameof(config));
+        endpointSource = source;
 
         if (string.IsNullOrWhiteSpace(config.ApiKey) && config.Wif is not { Enabled: true })
             throw new ArgumentException("ApiKey or Wif must be set.", nameof(config));
@@ -359,8 +360,22 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
         string? developerCredentialsDirectory,
         CancellationToken cancellationToken = default)
     {
-        var baseUri = ValidateEndpoint(config);
+        var baseUri = ValidateEndpoint(config, out var endpointSource);
         ValidateConfig(config);
+        var closedNetwork = ClosedNetworkSettings.Resolve(config, baseUri, endpointSource);
+        if (closedNetwork.IsActive)
+        {
+            if (config.HttpClient is not null)
+                throw new NexusConfigException(
+                    nameof(NexusConfig.HttpClient),
+                    "cannot be used when closed-network proxy or custom CA is active.");
+
+            if (config.StreamHandler is not null)
+                throw new NexusConfigException(
+                    nameof(NexusConfig.StreamHandler),
+                    "cannot be used when closed-network proxy or custom CA is active.");
+        }
+
         var ttl = config.Ttl ?? DefaultTtl;
         var time = config.TimeProvider ?? TimeProvider.System;
         var loggerFactory = config.LoggerFactory ?? NullLoggerFactory.Instance;
@@ -382,7 +397,7 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
             config.Wif, baseUri, loggerFactory.CreateLogger(LogCategories.Wif), developerCredentialsDirectory,
             timeProvider: time)
             .ConfigureAwait(false);
-        var (syncClients, streamClients) = ResolveHttpClients(config);
+        var (syncClients, streamClients) = ResolveHttpClients(config, closedNetwork);
         config.HttpSourcesCreatedForTests?.Invoke(syncClients, streamClients);
         var sessionSource = BuildSessionSource(syncClients, tokenExchangeUrl, host, resolution, time);
 
@@ -1193,7 +1208,8 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
         return schedule[idx];
     }
 
-    private static (HttpClientSource sync, HttpClientSource stream) ResolveHttpClients(NexusConfig config)
+    private static (HttpClientSource sync, HttpClientSource stream) ResolveHttpClients(
+        NexusConfig config, ClosedNetworkSettings closedNetwork)
     {
         if (config.SyncClientFactory is { } syncFactory && config.StreamClientFactory is { } streamFactory)
             return (HttpClientSource.PerRequest(syncFactory), HttpClientSource.PerRequest(streamFactory));
@@ -1205,7 +1221,7 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
         var stream = config.StreamHandler is not null
             ? new HttpClient(config.StreamHandler, disposeHandler: false)
             : new HttpClient(
-                NewHardenedHandler(config, config.StreamConnectTimeout ?? DefaultStreamConnectTimeout),
+                NewHardenedHandler(config, config.StreamConnectTimeout ?? DefaultStreamConnectTimeout, closedNetwork),
                 disposeHandler: true);
         stream.Timeout = Timeout.InfiniteTimeSpan;
 
@@ -1215,7 +1231,7 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
         // A finite lifetime, because the handler default is infinite and this client
         // lives as long as the application: pooled connections would never be
         // recycled, and the process would keep talking to a stale IP.
-        var sync = new HttpClient(NewHardenedHandler(config, connectTimeout: null), disposeHandler: true)
+        var sync = new HttpClient(NewHardenedHandler(config, connectTimeout: null, closedNetwork), disposeHandler: true)
         {
             Timeout = TimeSpan.FromSeconds(10),
         };
@@ -1236,7 +1252,8 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
     /// a redirect into an error the caller sees rather than a credential sent
     /// somewhere else.
     /// </remarks>
-    internal static SocketsHttpHandler NewHardenedHandler(NexusConfig config, TimeSpan? connectTimeout)
+    internal static SocketsHttpHandler NewHardenedHandler(
+        NexusConfig config, TimeSpan? connectTimeout, ClosedNetworkSettings? closedNetwork = null)
     {
         // No cookie jar: the API sets none, and a jar would replay whatever a proxy set.
         var handler = new SocketsHttpHandler
@@ -1248,6 +1265,7 @@ public sealed class NexusClient : IDisposable, IAsyncDisposable
                 : DefaultPooledConnectionLifetime,
         };
         if (connectTimeout is { } ct) handler.ConnectTimeout = ct;
+        closedNetwork?.ApplyTo(handler);
         return handler;
     }
 
